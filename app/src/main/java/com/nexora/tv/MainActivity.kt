@@ -20,6 +20,12 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -94,6 +100,7 @@ private val white = Color(0xFFF7F8FF)
 private val muted = Color(0xFFBBC5DB)
 private val LocalPanel = compositionLocalOf { panel }
 private val LocalAccent = compositionLocalOf { neonBlue }
+private val LocalMode = compositionLocalOf { "pro" }
 
 class MainActivity : ComponentActivity() {
     private var wallpaperChanged by mutableIntStateOf(0)
@@ -166,7 +173,7 @@ data class TvApp(val name: String, val packageName: String, val artwork: Drawabl
 fun LauncherScreen(activity: MainActivity) {
     val prefs = remember { activity.getSharedPreferences("nexora", Activity.MODE_PRIVATE) }
     var page by remember { mutableStateOf("Home") }
-    var uiMode by remember { mutableStateOf(prefs.getString("ui_mode", "premium") ?: "premium") }
+    var uiMode by remember { mutableStateOf(when (prefs.getString("ui_mode", "pro")) { "lite" -> "lite"; "premium", "ultra" -> "ultra"; else -> "pro" }) }
     var showWeather by remember { mutableStateOf(prefs.getBoolean("weather", true)) }
     var showCalendar by remember { mutableStateOf(prefs.getBoolean("calendar", true)) }
     var showMedia by remember { mutableStateOf(prefs.getBoolean("media", true)) }
@@ -208,7 +215,7 @@ fun LauncherScreen(activity: MainActivity) {
     }
     val activePanel = when (uiMode) {
         "lite" -> Color(0xF21A263C)
-        "balanced" -> Color(0x901B2B4D)
+        "pro" -> Color(0x901B2B4D)
         else -> panel
     }
     val activeAccent = if (uiMode == "lite") Color(0xFFB8CCEF) else neonBlue
@@ -218,21 +225,46 @@ fun LauncherScreen(activity: MainActivity) {
     // overflow or render too small on TVs with nonstandard DPI settings.
     val designDensity = systemDensity.density
 
+    BackHandler(page != "Home") { page = "Home" }
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) apps = activity.installedApps()
+        }
+        activity.lifecycle.addObserver(observer)
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                apps = activity.installedApps()
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(activity, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            activity.lifecycle.removeObserver(observer)
+            activity.unregisterReceiver(receiver)
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             clock = LocalDateTime.now()
             delay(30_000)
         }
     }
-    LaunchedEffect(showWeather, city, weatherRefresh) {
-        if (showWeather) {
-            val cached = prefs.getString("weather_cache", null)
+    LaunchedEffect(showWeather, city, weatherRefresh, uiMode) {
+        if (showWeather && uiMode != "lite") {
+          while (true) {
+            val cached = prefs.getString("weather_cache", null)?.takeIf { prefs.getString("weather_cache_city", "") == city }
             if (cached != null) weather = cached
             val lastFetch = prefs.getLong("weather_last_fetch", 0L)
-            if (cached != null && System.currentTimeMillis() - lastFetch < 60 * 60 * 1000L) {
-                return@LaunchedEffect
+            if (cached != null && System.currentTimeMillis() - lastFetch < 60 * 60 * 1000L && weatherRefresh == 0) {
+                delay(60 * 60 * 1000L)
+                continue
             }
-            weather = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
                     val query = java.net.URLEncoder.encode(city, "UTF-8")
                     val geo = URL("https://geocoding-api.open-meteo.com/v1/search?name=$query&count=1").openConnection().apply {
@@ -250,34 +282,47 @@ fun LauncherScreen(activity: MainActivity) {
                     }
                     val body = connection.getInputStream().bufferedReader().use { it.readText() }
                     "${JSONObject(body).getJSONObject("current").getDouble("temperature_2m").toInt()}°C · $city"
-                }.getOrDefault(cached ?: "Weather unavailable")
+                }.getOrNull()
             }
-            if (weather != "Weather unavailable") {
+            weather = fresh ?: cached?.let { "$it (cached)" } ?: "Weather unavailable"
+            if (fresh != null) {
                 prefs.edit()
-                    .putString("weather_cache", weather)
+                    .putString("weather_cache", fresh)
+                    .putString("weather_cache_city", city)
                     .putLong("weather_last_fetch", System.currentTimeMillis())
                     .apply()
             }
+            delay(60 * 60 * 1000L)
+          }
         }
     }
 
     CompositionLocalProvider(
         LocalPanel provides activePanel,
         LocalAccent provides activeAccent,
+        LocalMode provides uiMode,
         LocalDensity provides Density(designDensity, systemDensity.fontScale)
     ) {
         Box(Modifier.fillMaxSize().background(midnight)) {
-            MountainBackdrop(activePalette)
+            if (uiMode != "lite") MountainBackdrop(activePalette)
             val wallpaperUri = activity.wallpaperUri()
             if (wallpaperUri != null) {
-                val bitmap = remember(wallpaperUri, wallpaperRefresh) {
-                    runCatching {
-                        activity.contentResolver.openInputStream(wallpaperUri)?.use { stream ->
-                            android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                        }
-                    }.getOrNull()
+                var bitmap by remember(wallpaperUri, wallpaperRefresh, uiMode) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                LaunchedEffect(wallpaperUri, wallpaperRefresh, uiMode) {
+                    bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            activity.contentResolver.openInputStream(wallpaperUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                            val limit = if (uiMode == "lite") 960 else 1920
+                            var sample = 1
+                            while (maxOf(options.outWidth, options.outHeight) / sample > limit * 2) sample *= 2
+                            options.inJustDecodeBounds = false
+                            options.inSampleSize = sample
+                            activity.contentResolver.openInputStream(wallpaperUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options)?.asImageBitmap() }
+                        }.getOrNull()
+                    }
                 }
-                if (bitmap != null) Image(bitmap, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
             Column(
                 Modifier.fillMaxSize()
@@ -293,10 +338,10 @@ fun LauncherScreen(activity: MainActivity) {
                         weather = weather,
                         apps = apps,
                         favorites = favorites,
-                        showWeather = showWeather,
-                        showCalendar = showCalendar,
-                        showNetwork = showNetwork,
-                        showMedia = showMedia,
+                        showWeather = showWeather && uiMode != "lite",
+                        showCalendar = showCalendar && uiMode != "lite",
+                        showNetwork = showNetwork && uiMode != "lite",
+                        showMedia = showMedia && uiMode != "lite",
                         rowOrder = rowOrder,
                         onToggleFavorite = { packageName ->
                             favorites = if (favorites.contains(packageName)) {
@@ -369,7 +414,7 @@ fun LauncherScreen(activity: MainActivity) {
                         onCityChange = { cityDraft = it },
                         onSaveCity = {
                             city = cityDraft.trim().ifBlank { "Kochi" }
-                            prefs.edit().putString("weather_city", city).remove("weather_cache").apply()
+                            prefs.edit().putString("weather_city", city).remove("weather_cache").remove("weather_cache_city").remove("weather_last_fetch").apply()
                             weatherRefresh++
                         }
                     )
@@ -391,7 +436,7 @@ private fun LauncherHeader(page: String, clock: LocalDateTime, connected: Boolea
         "⚙" to "Settings"
     )
     Row(
-        Modifier.fillMaxWidth().height(66.dp),
+        Modifier.fillMaxWidth().height(66.dp).horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -406,7 +451,7 @@ private fun LauncherHeader(page: String, clock: LocalDateTime, connected: Boolea
         tabs.forEach { (icon, label) ->
             NavButton(icon, label, selected = page == label, onClick = { onPage(label) })
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(clock.format(DateTimeFormatter.ofPattern("h:mm a")), color = white, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text(
@@ -480,7 +525,9 @@ private fun HomePage(
     onToggleFavorite: (String) -> Unit,
     onPage: (String) -> Unit
 ) {
-    Row(
+    if (LocalMode.current == "lite") {
+        Text(clock.format(DateTimeFormatter.ofPattern("h:mm a · EEE, d MMM")), color = white, fontSize = 28.sp)
+    } else Row(
         Modifier.fillMaxWidth().height(190.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -512,7 +559,7 @@ private fun FavoriteAppsRow(
 ) {
     SectionTitle("Favorite Apps")
     val orderedApps = apps.sortedWith(
-        compareBy<TvApp> { if (favorites.contains(it.packageName)) 0 else 1 }
+        compareBy<TvApp> { favorites.indexOf(it.packageName).let { index -> if (index < 0) Int.MAX_VALUE else index } }
             .thenBy { it.name.lowercase() }
     )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -548,20 +595,16 @@ private fun ClockCard(modifier: Modifier, clock: LocalDateTime) {
 @Composable
 private fun WeatherCard(modifier: Modifier, weather: String) {
     val temperature = weather.substringBefore("·").trim()
-    val location = weather.substringAfter("·", "Kochi").trim()
+    val location = weather.substringAfter("·", "").trim()
     GlassPanel(modifier, Brush.linearGradient(listOf(Color(0xB5283A64), Color(0xA2443A68)))) {
         Text("☀", color = Color(0xFFFFCC29), fontSize = 62.sp)
         Spacer(Modifier.width(14.dp))
         Column {
             Text(temperature, color = white, fontSize = 48.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("Partly Cloudy", color = muted, fontSize = 17.sp)
-            Text("⌖  $location, Kerala", color = white.copy(alpha = .88f), fontSize = 14.sp)
+            Text(location, color = muted, fontSize = 17.sp)
+            Text("Data: Open-Meteo.com", color = white.copy(alpha = .88f), fontSize = 12.sp)
         }
-        Spacer(Modifier.weight(1f))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("↑  31°C", color = white, fontSize = 14.sp)
-            Text("↓  24°C", color = white, fontSize = 14.sp)
-        }
+
     }
 }
 
@@ -570,9 +613,9 @@ private fun NetworkCard(modifier: Modifier, connected: Boolean) {
     GlassPanel(modifier, Brush.linearGradient(listOf(Color(0xAE253A62), Color(0xA64C3C69)))) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WifiMark()
-            Text("Wi‑Fi", color = white, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Network", color = white, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(if (connected) "Connected" else "Offline", color = if (connected) mint else Color(0xFFFF9A9A), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(if (connected) "XRHorizon_5G" else "Check connection", color = muted, fontSize = 12.sp)
+            Text(if (connected) "Network available" else "Check connection", color = muted, fontSize = 12.sp)
         }
     }
 }
@@ -618,7 +661,7 @@ private fun CalendarCard(modifier: Modifier, clock: LocalDateTime) {
                     }
                 }
             }
-            Text("No upcoming events", color = muted, fontSize = 13.sp)
+            Text("Local calendar", color = muted, fontSize = 13.sp)
         }
     }
 }
@@ -784,7 +827,14 @@ private fun AppsPage(
     onToggleFavorite: (String) -> Unit
 ) {
     PageTitle("Installed TV Apps", "Long-press OK to add or remove a favorite")
-    apps.chunked(6).forEach { row ->
+    var query by remember { mutableStateOf("") }
+    androidx.compose.material3.OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search apps") }, singleLine = true)
+    val filtered = apps.filter { it.name.contains(query, ignoreCase = true) || it.packageName.contains(query, ignoreCase = true) }
+    if (filtered.isEmpty()) Text("No matching apps", color = muted)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+      val columns = ((maxWidth.value + 14) / 204).toInt().coerceAtLeast(1)
+      Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      filtered.chunked(columns).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             row.forEach { app ->
                 AppTile(app, favorites.contains(app.packageName), { activity.openApp(app.packageName) }) {
@@ -792,6 +842,8 @@ private fun AppsPage(
                 }
             }
         }
+    }
+      }
     }
     ActionTile("↻", "Refresh app list", "Scan for newly installed TV apps", onRefresh)
 }
@@ -927,7 +979,7 @@ private fun SettingsPage(
     PageTitle("Appearance & Preferences", "Saved locally on this Android TV")
     SectionTitle("Performance mode")
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        listOf("lite", "balanced", "premium").forEach { mode ->
+        listOf("lite", "pro", "ultra").forEach { mode ->
             FocusSurface(
                 Modifier.width(190.dp).height(76.dp),
                 selected = uiMode == mode,
@@ -938,7 +990,7 @@ private fun SettingsPage(
         }
     }
     Text(
-        "Lite uses opaque cards. Balanced and Premium use layered gradients without real-time blur.",
+        "All modes are free. Lite reduces home widgets and effects; Pro uses translucent cards; Ultra adds focus effects and richer styling.",
         color = muted,
         fontSize = 13.sp
     )
@@ -1017,9 +1069,12 @@ private fun FocusSurface(
     onLongClick: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
+    val mode = LocalMode.current
     var focused by remember { mutableStateOf(false) }
     val shape = if (circular) RoundedCornerShape(50) else RoundedCornerShape(18.dp)
-    val fill = if (focused || selected) {
+    val fill = if (mode == "lite") {
+        Brush.linearGradient(listOf(if (focused || selected) Color(0xFF344C72) else Color(0xFF182538), if (focused || selected) Color(0xFF344C72) else Color(0xFF182538)))
+    } else if (focused || selected) {
         Brush.linearGradient(listOf(Color(0xD5345897), Color(0xCF2A3D75), Color(0xC76B3E86)))
     } else {
         Brush.linearGradient(listOf(LocalPanel.current, panelStrong.copy(alpha = .78f)))
@@ -1027,14 +1082,14 @@ private fun FocusSurface(
     Box(
         modifier
             .graphicsLayer {
-                scaleX = if (focused) 1.035f else 1f
-                scaleY = if (focused) 1.035f else 1f
+                scaleX = if (focused && mode == "ultra") 1.035f else 1f
+                scaleY = if (focused && mode == "ultra") 1.035f else 1f
             }
-            .shadow(if (focused) 14.dp else 0.dp, shape, clip = false)
+            .shadow(if (focused && mode == "ultra") 14.dp else 0.dp, shape, clip = false)
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
             .background(fill)
-            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .06f), Color.Transparent)))
+            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = if (mode == "lite") 0f else .06f), Color.Transparent)))
             .border(
                 width = if (focused) 3.dp else 1.dp,
                 color = if (focused) Color(0xFFB8D4FF) else panelEdge.copy(alpha = .85f),
