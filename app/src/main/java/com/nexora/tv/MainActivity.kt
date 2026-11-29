@@ -127,6 +127,9 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         setContent { LauncherScreen(this) }
     }
 
@@ -148,10 +151,21 @@ class MainActivity : ComponentActivity() {
             .sortedBy { it.name.lowercase() }
     }
 
+    fun showMessage(message: String) = android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     fun openApp(packageName: String) {
         val launch = packageManager.getLeanbackLaunchIntentForPackage(packageName)
             ?: packageManager.getLaunchIntentForPackage(packageName)
-        if (launch != null) runCatching { startActivity(launch) }
+        if (launch == null || runCatching { startActivity(launch) }.isFailure) showMessage("App could not be opened")
+    }
+    fun detectedInputs(): List<android.media.tv.TvInputInfo> = runCatching {
+        getSystemService(android.media.tv.TvInputManager::class.java)?.tvInputList
+            .orEmpty().filter { it.isPassthroughInput }
+    }.getOrDefault(emptyList())
+    fun openHardwareInput(input: android.media.tv.TvInputInfo) {
+        val uri = android.media.tv.TvContract.buildChannelUriForPassthroughInput(input.id)
+        if (runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }.isFailure) {
+            showMessage("Direct switching unavailable; use the remote Input/Source key")
+        }
     }
 
     fun mediaKey(code: Int) {
@@ -162,8 +176,8 @@ class MainActivity : ComponentActivity() {
 
     fun openTvInput() {
         val candidates = listOf("com.google.android.tv", "com.android.tv", "com.xiaomi.mitv.tvplayer")
-        val target = candidates.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
-        if (target != null) openApp(target) else runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        val target = candidates.firstOrNull { packageManager.getLeanbackLaunchIntentForPackage(it) != null || packageManager.getLaunchIntentForPackage(it) != null }
+        if (target != null) openApp(target) else showMessage("Live TV app unavailable; use your remote Input/Source key")
     }
 }
 
@@ -258,9 +272,10 @@ fun LauncherScreen(activity: MainActivity) {
         if (showWeather && uiMode != "lite") {
           while (true) {
             val cached = prefs.getString("weather_cache", null)?.takeIf { prefs.getString("weather_cache_city", "") == city }
-            if (cached != null) weather = cached
+            weather = cached?.let { "$it (cached)" } ?: "Weather unavailable"
             val lastFetch = prefs.getLong("weather_last_fetch", 0L)
             if (cached != null && System.currentTimeMillis() - lastFetch < 60 * 60 * 1000L && weatherRefresh == 0) {
+                weather = cached
                 delay(60 * 60 * 1000L)
                 continue
             }
@@ -597,10 +612,10 @@ private fun WeatherCard(modifier: Modifier, weather: String) {
     val temperature = weather.substringBefore("·").trim()
     val location = weather.substringAfter("·", "").trim()
     GlassPanel(modifier, Brush.linearGradient(listOf(Color(0xB5283A64), Color(0xA2443A68)))) {
-        Text("☀", color = Color(0xFFFFCC29), fontSize = 62.sp)
+        Text("°", color = Color(0xFFFFCC29), fontSize = 48.sp)
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(temperature, color = white, fontSize = 48.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(temperature, color = white, fontSize = if (location.isBlank()) 18.sp else 38.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(location, color = muted, fontSize = 17.sp)
             Text("Data: Open-Meteo.com", color = white.copy(alpha = .88f), fontSize = 12.sp)
         }
@@ -727,43 +742,43 @@ private fun AllAppsTile(onClick: () -> Unit) {
 
 @Composable
 private fun InputRow(activity: MainActivity) {
-    val inputs = listOf(
-        Triple("▣", "Live TV", "Channels"),
-        Triple("▱", "HDMI 1", "Gaming / STB"),
-        Triple("▱", "HDMI 2", "Laptop / Console"),
-        Triple("▱", "HDMI 3", "Media"),
-        Triple("●●●", "AV", "Set top box"),
-        Triple("↯", "USB Media", "Movies / Photos"),
-        Triple("◩", "Screen Cast", "Cast from phone")
-    )
+    val inputs = remember(activity) { activity.detectedInputs() }
+    val refresh = remember { mutableIntStateOf(0) }
+    val sources = remember(inputs, refresh.intValue) { activity.detectedInputs() }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(inputs) { (icon, label, detail) ->
-            FocusSurface(
-                modifier = Modifier.width(205.dp).height(94.dp),
-                onClick = {
-                    when (label) {
-                        "USB Media" -> runCatching {
-                            activity.startActivity(
-                                Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
-                                    .addCategory(Intent.CATEGORY_OPENABLE)
-                            )
-                        }
-                        "Screen Cast" -> runCatching { activity.startActivity(Intent(Settings.ACTION_CAST_SETTINGS)) }
-                        else -> activity.openTvInput()
-                    }
-                }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(icon, color = white, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(label, color = white, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(detail, color = muted, fontSize = 11.sp)
-                    }
+        item {
+            FocusSurface(Modifier.width(205.dp).height(94.dp), onClick = { activity.openTvInput() }) {
+                Text("Live TV / Cable", color = white, fontSize = 16.sp)
+            }
+        }
+        items(sources, key = { it.id }) { input ->
+            val label = runCatching { input.loadLabel(activity).toString() }.getOrDefault("TV source")
+            FocusSurface(Modifier.width(205.dp).height(94.dp), onClick = { activity.openHardwareInput(input) }) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, color = white, fontSize = 16.sp, maxLines = 2)
+                    Text("Hardware input", color = muted, fontSize = 11.sp)
                 }
             }
         }
+        item {
+            FocusSurface(Modifier.width(205.dp).height(94.dp), onClick = {
+                if (runCatching { activity.startActivity(Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)) }.isFailure)
+                    activity.showMessage("No file picker available")
+            }) { Text("USB / Local files", color = white, fontSize = 16.sp) }
+        }
+        item {
+            FocusSurface(Modifier.width(205.dp).height(94.dp), onClick = {
+                if (runCatching { activity.startActivity(Intent(Settings.ACTION_CAST_SETTINGS)) }.isFailure)
+                    activity.showMessage("Cast settings unavailable")
+            }) { Text("Screen Cast", color = white, fontSize = 16.sp) }
+        }
+        item {
+            FocusSurface(Modifier.width(205.dp).height(94.dp), onClick = { refresh.intValue++ }) {
+                Text("Refresh inputs", color = white, fontSize = 16.sp)
+            }
+        }
     }
+    if (sources.isEmpty()) Text("No hardware inputs exposed by firmware. Use your remote Input/Source key.", color = muted, fontSize = 12.sp)
 }
 
 @Composable
@@ -777,6 +792,7 @@ private fun MediaBar(activity: MainActivity) {
     }
     val artwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
         ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
     Row(
         Modifier.fillMaxWidth().height(116.dp)
             .clip(RoundedCornerShape(22.dp))
@@ -797,8 +813,8 @@ private fun MediaBar(activity: MainActivity) {
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text("NOW PLAYING", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
-            Text(metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Ready for playback", color = white, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "Open a media app to begin", color = muted, fontSize = 13.sp, maxLines = 1)
+            Text(metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: "Ready for playback", color = white, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: "Open a media app to begin", color = muted, fontSize = 13.sp, maxLines = 1)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF596889)))
         }
