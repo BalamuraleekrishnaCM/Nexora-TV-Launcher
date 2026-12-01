@@ -22,7 +22,7 @@ class LauncherNavigationTest {
         val device: Instrumentation = InstrumentationRegistry.getInstrumentation()
         device.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
         device.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Refresh app list").assertIsDisplayed()
+        compose.onNodeWithText("Installed TV Apps").assertIsDisplayed()
         device.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("Favorite Apps").assertExists()
     }
