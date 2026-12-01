@@ -70,6 +70,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -442,6 +445,8 @@ fun LauncherScreen(activity: MainActivity) {
 
 @Composable
 private fun LauncherHeader(page: String, clock: LocalDateTime, connected: Boolean, onPage: (String) -> Unit) {
+    val initialFocus = remember { FocusRequester() }
+    var initialFocusRequested by remember { mutableStateOf(false) }
     val tabs = listOf(
         "⌂" to "Home",
         "▦" to "Apps",
@@ -464,7 +469,17 @@ private fun LauncherHeader(page: String, clock: LocalDateTime, connected: Boolea
             }
         }
         tabs.forEach { (icon, label) ->
-            NavButton(icon, label, selected = page == label, onClick = { onPage(label) })
+            val modifier = if (label == "Home") {
+                Modifier.focusRequester(initialFocus).onGloballyPositioned {
+                    if (!initialFocusRequested) {
+                        initialFocusRequested = true
+                        initialFocus.requestFocus()
+                    }
+                }
+            } else {
+                Modifier
+            }
+            NavButton(icon, label, selected = page == label, modifier = modifier, onClick = { onPage(label) })
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
@@ -511,9 +526,9 @@ private fun NexoraMark() {
 }
 
 @Composable
-private fun NavButton(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun NavButton(icon: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     FocusSurface(
-        modifier = Modifier.width(if (label == "Settings") 142.dp else 128.dp).height(54.dp),
+        modifier = modifier.width(if (label == "Settings") 142.dp else 128.dp).height(54.dp),
         selected = selected,
         onClick = onClick
     ) {
