@@ -7,7 +7,7 @@
 - Offer Nature/Mountains, Space, Minimal/Abstract and Mixed categories.
 - Provide manual Next, Previous, Favorite and Local/USB wallpaper selection.
 - Offer Auto/1080p/4K quality, Wi-Fi-only downloads and adjustable dark overlay.
-- Preserve the existing Nexora TV glass layout and readable text.
+- Preserve the existing Carpevion TV glass layout and readable text.
 
 ## Sources and licensing
 - Prefer a bundled set of properly licensed images for offline first-run.

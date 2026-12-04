@@ -1,6 +1,6 @@
-# Nexora TV Launcher
+# Carpevion TV Launcher
 
-Free, ad-free Android TV / Google TV launcher by Balamuraleekrishna C.M.
+Free, ad-free Android TV / Google TV launcher from [Carpevion](https://github.com/Carpevion).
 
 **Status:** Main contains Android source version 1.0.1 (build 2). This upgrade branch contains a 1.1.0-beta01 candidate (build 3). Compilation and physical TV QA are release gates, not claimed results.
 

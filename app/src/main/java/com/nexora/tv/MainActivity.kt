@@ -64,7 +64,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -461,10 +460,10 @@ private fun LauncherHeader(page: String, clock: LocalDateTime, connected: Boolea
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(Modifier.width(292.dp), verticalAlignment = Alignment.CenterVertically) {
-            NexoraMark()
+            CarpevionMark()
             Spacer(Modifier.width(14.dp))
             Column {
-                Text("NEXORA TV", color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("CARPEVION TV", color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text("TV LAUNCHER", color = muted, fontSize = 10.sp, letterSpacing = 2.sp)
             }
         }
@@ -494,35 +493,12 @@ private fun LauncherHeader(page: String, clock: LocalDateTime, connected: Boolea
 }
 
 @Composable
-private fun NexoraMark() {
-    Canvas(Modifier.size(48.dp)) {
-        val leftRibbon = Path().apply {
-            moveTo(size.width * .08f, size.height * .12f)
-            lineTo(size.width * .48f, size.height * .50f)
-            lineTo(size.width * .48f, size.height * .86f)
-            lineTo(size.width * .08f, size.height * .48f)
-            close()
-        }
-        val rightRibbon = Path().apply {
-            moveTo(size.width * .92f, size.height * .12f)
-            lineTo(size.width * .52f, size.height * .50f)
-            lineTo(size.width * .52f, size.height * .86f)
-            lineTo(size.width * .92f, size.height * .48f)
-            close()
-        }
-        val centerRibbon = Path().apply {
-            moveTo(size.width * .08f, size.height * .12f)
-            lineTo(size.width * .32f, size.height * .12f)
-            lineTo(size.width * .92f, size.height * .70f)
-            lineTo(size.width * .92f, size.height * .88f)
-            lineTo(size.width * .70f, size.height * .88f)
-            lineTo(size.width * .08f, size.height * .30f)
-            close()
-        }
-        drawPath(leftRibbon, Brush.linearGradient(listOf(Color(0xFF16E4FF), Color(0xFF2676FF))))
-        drawPath(rightRibbon, Brush.linearGradient(listOf(Color(0xFFFF64D4), Color(0xFF885CFF))))
-        drawPath(centerRibbon, Brush.linearGradient(listOf(Color(0xFF20D7FF), Color(0xFF8C61FF), Color(0xFFFF60CF))))
-    }
+private fun CarpevionMark() {
+    Image(
+        painter = painterResource(R.drawable.carpevion_mark),
+        contentDescription = null,
+        modifier = Modifier.size(48.dp)
+    )
 }
 
 @Composable
@@ -897,7 +873,7 @@ private fun InputsPage(activity: MainActivity) {
 private fun MediaPage(activity: MainActivity, apps: List<TvApp>) {
     PageTitle("Media", "Controls are sent to the active Android media session")
     MediaBar(activity)
-    ActionTile("⚙", "Enable Now Playing access", "Allow Nexora to read active media metadata") { activity.requestMediaAccess() }
+    ActionTile("⚙", "Enable Now Playing access", "Allow Carpevion to read active media metadata") { activity.requestMediaAccess() }
     val mediaApps = apps.filter { app ->
         listOf("youtube", "music", "spotify", "vlc", "kodi", "plex", "jiosaavn", "wynk", "prime", "netflix")
             .any { it in app.name.lowercase() || it in app.packageName.lowercase() }
@@ -1031,7 +1007,7 @@ private fun SettingsPage(
     androidx.compose.material3.OutlinedTextField(value = city, onValueChange = onCityChange, label = { Text("City") }, singleLine = true)
     ActionTile("✓", "Save weather city", "Update the forecast location", onSaveCity)
     ActionTile("↻", "Next background", "Cycle to the next mountain palette", onNextWallpaper)
-    Text("Ambient screensaver: select Nexora Ambient in Android TV screensaver settings.", color = muted, fontSize = 13.sp)
+    Text("Ambient screensaver: select Carpevion Ambient in Android TV screensaver settings.", color = muted, fontSize = 13.sp)
 }
 
 @Composable

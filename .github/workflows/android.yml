@@ -27,12 +27,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: nexora-debug-apk
+          name: carpevion-debug-apk
           path: app/build/outputs/apk/debug/*.apk
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: nexora-unsigned-release-apk
+          name: carpevion-unsigned-release-apk
           path: app/build/outputs/apk/release/*-unsigned.apk
 
       - name: Run D-pad smoke test on Android TV
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: nexora-emulator-diagnostics
+          name: carpevion-emulator-diagnostics
           path: |
             ${{ runner.temp }}/nexora-emulator.log
             app/build/reports/androidTests/

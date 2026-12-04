@@ -10,19 +10,19 @@
         <package android:name="com.android.tv" />
         <package android:name="com.xiaomi.mitv.tvplayer" />
     </queries>
-    <application android:label="Nexora TV" android:banner="@drawable/nexora_mountain_sunset" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false" android:allowBackup="true">
+    <application android:label="Carpevion TV" android:icon="@drawable/carpevion_mark" android:banner="@drawable/nexora_mountain_sunset" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false" android:allowBackup="true">
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LEANBACK_LAUNCHER" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
         <service android:name=".NexoraNotificationListener"
-            android:label="Nexora Now Playing"
+            android:label="Carpevion Now Playing"
             android:exported="false"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
-        <service android:name=".AmbientDreamService" android:exported="true" android:permission="android.permission.BIND_DREAM_SERVICE" android:label="Nexora Ambient">
+        <service android:name=".AmbientDreamService" android:exported="true" android:permission="android.permission.BIND_DREAM_SERVICE" android:label="Carpevion Ambient">
             <intent-filter><action android:name="android.service.dreams.DreamService" /></intent-filter>
             <meta-data android:name="android.service.dream" android:resource="@xml/dream" />
         </service>

@@ -71,7 +71,7 @@ class AmbientDreamService : DreamService() {
             gravity = Gravity.CENTER
         })
         panel.addView(TextView(this).apply {
-            text = "NEXORA AMBIENT"
+            text = "CARPEVION AMBIENT"
             textSize = 12f
             letterSpacing = 0.2f
             setTextColor(Color.GRAY)

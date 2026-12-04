@@ -1,4 +1,4 @@
-# Nexora Ambient Screensaver — Feature specification
+# Carpevion Ambient Screensaver — Feature specification
 
 Status: planned, not implemented.
 
@@ -21,9 +21,9 @@ Status: planned, not implemented.
 
 ## Android implementation
 - Implement a dedicated Android DreamService, declare it with android.service.dreams.DreamService and appropriate dream metadata/configuration activity.
-- Offer user instructions to select Nexora in Android TV screensaver settings when firmware exposes this setting; do not assume third-party dreams are selectable on every Xiaomi firmware.
+- Offer user instructions to select Carpevion in Android TV screensaver settings when firmware exposes this setting; do not assume third-party dreams are selectable on every Xiaomi firmware.
 - Separately provide an optional launcher-only inactivity overlay if DreamService selection is unavailable.
-- In launcher-only mode, count input inactivity only while Nexora is foregrounded; do not install a global input interceptor or disrupt other apps.
+- In launcher-only mode, count input inactivity only while Carpevion is foregrounded; do not install a global input interceptor or disrupt other apps.
 - Respect system screen timeout, power-saving and sleep settings; do not hold wake locks.
 - System DreamService should be governed by the OS, with no claim of activation while any particular media app is playing.
 - Restore previous launcher focus after dismissing the overlay.

@@ -4,7 +4,7 @@
 All three modes are free and ad-free; no account, payment gate, proprietary service dependency for basic Home, root requirement, automatic task killing or destructive ADB commands. Preserve settings on mode changes. Do not claim speed improvements until profiled.
 
 ## Competitive benchmarks (2026-11-29)
-| Competitor | Reference capability | Nexora target |
+| Competitor | Reference capability | Carpevion target |
 |---|---|---|
 | [Projectivy](https://play.google.com/store/apps/details?id=com.spocky.projengmenu) | Categories, layout, backgrounds, TV integration; some premium options | Free customization, safe input fallbacks |
 | [FLauncher](https://gitlab.com/flauncher/flauncher) | Open-source ad-free app-first experience, categories, sideloaded apps | Lite mode, low footprint and offline-first operation |
